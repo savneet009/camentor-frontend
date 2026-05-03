@@ -1,6 +1,85 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 
+const CONFIGURED_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+const LOCAL_API_BASE_URL = "http://localhost:8000";
+const DEMO_USER = {
+  name: "Rahul Sharma",
+  email: "demo@camentor.local",
+  password: "DemoPass123!",
+  level: "Final",
+};
+
+const nowTime = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const getApiRoot = () => {
+  const isLocalBrowser =
+    typeof window !== "undefined" &&
+    ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  const base = (CONFIGURED_API_BASE_URL || (isLocalBrowser ? LOCAL_API_BASE_URL : "")).replace(/\/+$/, "");
+  if (!base) {
+    throw new Error("Set NEXT_PUBLIC_API_BASE_URL to your backend URL");
+  }
+  return base.endsWith("/api") ? base : `${base}/api`;
+};
+
+const apiUrl = (path) => `${getApiRoot()}${path.startsWith("/") ? path : `/${path}`}`;
+
+const getStoredToken = () => {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem("caMentorToken") || "";
+};
+
+const setStoredToken = (token) => {
+  if (typeof window !== "undefined" && token) {
+    window.localStorage.setItem("caMentorToken", token);
+  }
+};
+
+async function apiRequest(path, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+  const token = options.token || getStoredToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers,
+  });
+
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!response.ok) {
+    throw new Error(data.message || `Request failed with ${response.status}`);
+  }
+  return data;
+}
+
+async function ensureDemoSession() {
+  const existing = getStoredToken();
+  if (existing) return existing;
+
+  try {
+    const created = await apiRequest("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(DEMO_USER),
+      token: "",
+    });
+    setStoredToken(created.accessToken);
+    return created.accessToken;
+  } catch {
+    const loggedIn = await apiRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: DEMO_USER.email, password: DEMO_USER.password }),
+      token: "",
+    });
+    setStoredToken(loggedIn.accessToken);
+    return loggedIn.accessToken;
+  }
+}
+
 // ==================== MOCK DATA ====================
 const MOCK_MESSAGES = [
   { id: 1, role: "assistant", text: "Hello! I'm your CA Mentor AI Tutor. I can help you with any CA Foundation, Inter, or Final topics. What would you like to learn today?", time: "10:00 AM" },
@@ -74,6 +153,36 @@ const WEAK_TOPICS = [
   { topic: "Capital Budgeting", subject: "FM", accuracy: 45, trend: "up" },
   { topic: "Partnership Accounts", subject: "Fin. Acc.", accuracy: 51, trend: "up" },
   { topic: "GST Input Tax Credit", subject: "Taxation", accuracy: 54, trend: "down" },
+];
+
+const FALLBACK_MATERIALS = [
+  {
+    id: "demo-accounts",
+    level: "Foundation",
+    title: "Accounting Fundamentals Handbook",
+    description: "Core journal, ledger, trial balance and final accounts concepts with solved examples.",
+    type: "PDF",
+    subject: { name: "Accounts", color: "#6366f1" },
+    viewUrl: "",
+  },
+  {
+    id: "demo-tax",
+    level: "Intermediate",
+    title: "Direct Tax Fast Revision",
+    description: "Updated tax rates, deduction charts, and practical question sets.",
+    type: "PDF",
+    subject: { name: "Taxation", color: "#10b981" },
+    viewUrl: "",
+  },
+  {
+    id: "demo-audit",
+    level: "Final",
+    title: "Advanced Auditing Master Notes",
+    description: "SA-wise compact notes, reporting formats and frequently tested points.",
+    type: "PDF",
+    subject: { name: "Audit", color: "#f59e0b" },
+    viewUrl: "",
+  },
 ];
 
 const NAV_ITEMS = [
@@ -242,12 +351,10 @@ function HeroSection({ onNavigate }) {
       </div>
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 text-center">
-        <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 rounded-full px-4 py-2 mb-8">
-          <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-          <span className="text-blue-300 text-sm font-medium">🎯 Trusted by 50,000+ CA Aspirants Across India</span>
-        </div>
-
         <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white mb-6 leading-tight">
+          <span className="block mb-3 text-6xl sm:text-7xl md:text-8xl lg:text-9xl bg-gradient-to-r from-blue-300 via-cyan-300 to-violet-300 text-transparent bg-clip-text">
+            CA Mentor
+          </span>
           Crack CA Without
           <span className="block bg-gradient-to-r from-blue-400 via-cyan-400 to-violet-400 text-transparent bg-clip-text">
             Expensive Coaching
@@ -543,7 +650,7 @@ function TestimonialsSection() {
                 </div>
               </div>
               <StarRating rating={t.rating} />
-              <p className="mt-3 text-sm text-slate-600 leading-relaxed">"{t.text}"</p>
+              <p className="mt-3 text-sm text-slate-600 leading-relaxed">&ldquo;{t.text}&rdquo;</p>
             </Card>
           ))}
         </div>
@@ -667,7 +774,7 @@ function Footer({ onNavigate }) {
               <span className="font-bold text-white text-lg">CA Mentor</span>
             </div>
             <p className="text-sm leading-relaxed max-w-xs">
-              India's most advanced AI-powered CA preparation platform. Join 50,000+ aspirants on their path to becoming Chartered Accountants.
+
             </p>
             <div className="flex gap-3 mt-4">
               {["Twitter", "LinkedIn", "YouTube", "Instagram"].map(s => (
@@ -795,10 +902,36 @@ function DashboardLayout({ children, currentPage, onNavigate }) {
 // ==================== DASHBOARD PAGE ====================
 
 function DashboardPage() {
+  const [dashboard, setDashboard] = useState(null);
+  const [apiState, setApiState] = useState("Connecting to backend...");
+
+  useEffect(() => {
+    let alive = true;
+    apiRequest("/dashboard")
+      .then((payload) => {
+        if (!alive) return;
+        setDashboard(payload.data || null);
+        setApiState("Backend connected");
+      })
+      .catch((error) => {
+        if (!alive) return;
+        setApiState(`Demo data shown: ${error.message}`);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const backendStats = dashboard?.stats;
+  const backendUser = dashboard?.user;
+  const trendData = dashboard?.progress?.length
+    ? dashboard.progress.map((item) => ({ month: item.day, score: item.score }))
+    : PERFORMANCE_DATA;
+
   const stats = [
     { label: "Study Hours Today", value: "4h 32m", change: "+12%", icon: "⏱️", color: "blue" },
-    { label: "Questions Solved", value: "142", change: "+8%", icon: "✅", color: "green" },
-    { label: "Mock Test Score", value: "82%", change: "+5%", icon: "📝", color: "violet" },
+    { label: "AI Questions", value: String(backendStats?.aiQuestions ?? 142), change: "+8%", icon: "✅", color: "green" },
+    { label: "Average Score", value: `${backendStats?.averageScore ?? 82}%`, change: "+5%", icon: "📝", color: "violet" },
     { label: "Current Rank", value: "#1,234", change: "+156", icon: "🏆", color: "amber" },
   ];
 
@@ -820,8 +953,13 @@ function DashboardPage() {
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div>
-        <h1 className="text-2xl font-black text-slate-900">Good morning, Rahul! 👋</h1>
-        <p className="text-slate-500">CA Final • November 2024 Attempt • 87 days remaining</p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-black text-slate-900">Good morning, {backendUser?.name || "Rahul"}! 👋</h1>
+            <p className="text-slate-500">CA Final • November 2024 Attempt • 87 days remaining</p>
+          </div>
+          <Badge variant={dashboard ? "success" : "warning"}>{apiState}</Badge>
+        </div>
       </div>
 
       {/* Stats */}
@@ -849,7 +987,7 @@ function DashboardPage() {
               <Badge variant="success">↑ 63% this month</Badge>
             </div>
             <div className="flex items-end gap-2 h-40">
-              {PERFORMANCE_DATA.map((d, i) => (
+              {trendData.map((d, i) => (
                 <div key={i} className="flex-1 flex flex-col items-center gap-1">
                   <div className="w-full relative group">
                     <div
@@ -901,7 +1039,7 @@ function DashboardPage() {
       {/* Study Plan */}
       <Card className="p-6">
         <div className="flex items-center justify-between mb-6">
-          <h3 className="font-bold text-slate-900">📅 Today's Study Plan</h3>
+          <h3 className="font-bold text-slate-900">📅 Today&apos;s Study Plan</h3>
           <Badge variant="default">5 sessions</Badge>
         </div>
         <div className="space-y-3">
@@ -938,34 +1076,49 @@ function AITutorPage() {
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
+  const [apiState, setApiState] = useState("Ready");
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typing]);
 
-  const handleSend = () => {
-    if (!input.trim()) return;
-    const userMsg = { id: Date.now(), role: "user", text: input, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+  const handleSend = async () => {
+    const question = input.trim();
+    if (!question) return;
+    const userMsg = { id: Date.now(), role: "user", text: question, time: nowTime() };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
     setTyping(true);
+    setApiState("Asking backend...");
 
-    setTimeout(() => {
+    try {
+      const token = await ensureDemoSession();
+      const payload = await apiRequest("/tutor/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: question }),
+        token,
+      });
       setTyping(false);
-      const responses = [
-        "Great question! Let me break this down for you with a comprehensive explanation...\n\n📌 The key concept here involves understanding the fundamental principles. This is a commonly tested area in CA exams.\n\n🎯 **Key Points to Remember:**\n• Always refer to the relevant standard or section\n• Look for exceptions and their conditions\n• Practice with numerical examples\n\nWould you like me to provide practice questions on this topic?",
-        "Excellent! This is an important topic for CA exams. Here's a structured approach:\n\n📊 **Step-by-step breakdown:**\n1. First, identify the applicable provision\n2. Analyze the conditions\n3. Apply the formula/rule\n4. Verify with examples\n\nShall I create a practice problem for you to solve?",
-        "This is frequently tested in CA exams! Let me provide a clear explanation:\n\n💡 **Core Concept:** The fundamental principle here is... Understanding this will help you tackle related questions across different contexts.\n\n⚠️ **Common Exam Trap:** Students often confuse this with similar provisions. Remember the key distinction!\n\nDo you want to attempt a practice question on this?",
-      ];
       const botMsg = {
         id: Date.now() + 1,
         role: "assistant",
-        text: responses[Math.floor(Math.random() * responses.length)],
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        text: payload.reply || payload.message || "I received your question, but the backend did not return a reply.",
+        time: nowTime(),
       };
       setMessages(prev => [...prev, botMsg]);
-    }, 2000);
+      setApiState("Backend connected");
+    } catch (error) {
+      setTyping(false);
+      setApiState(`Backend fallback: ${error.message}`);
+      const botMsg = {
+        id: Date.now() + 1,
+        role: "assistant",
+        text: "I could not reach the live tutor backend, so I am showing the demo response for now.\n\nGreat question. Start by identifying the relevant standard or section, list the conditions, then apply it to a small example. This pattern works well for CA exam answers.",
+        time: nowTime(),
+      };
+      setMessages(prev => [...prev, botMsg]);
+    }
   };
 
   const suggestions = [
@@ -985,7 +1138,7 @@ function AITutorPage() {
             <div className={cn("font-bold", darkMode ? "text-white" : "text-slate-900")}>CA Mentor AI Tutor</div>
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-              <span className={cn("text-xs", darkMode ? "text-slate-400" : "text-slate-500")}>Online • Powered by Advanced AI</span>
+              <span className={cn("text-xs", darkMode ? "text-slate-400" : "text-slate-500")}>Online • {apiState}</span>
             </div>
           </div>
         </div>
@@ -1087,11 +1240,35 @@ function AITutorPage() {
 // ==================== MOCK TEST PAGE ====================
 
 function MockTestPage() {
+  const [questions, setQuestions] = useState(MOCK_QUESTIONS);
+  const [apiState, setApiState] = useState("Loading backend questions...");
   const [currentQ, setCurrentQ] = useState(0);
   const [selected, setSelected] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const [timeLeft, setTimeLeft] = useState(45 * 60);
   const [showExplanation, setShowExplanation] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    ensureDemoSession()
+      .then((token) => apiRequest("/tests/questions/random?n=5&level=Final", { token }))
+      .then((payload) => {
+        if (!alive || !payload.questions?.length) return;
+        setQuestions(payload.questions.map((q) => ({
+          ...q,
+          subject: q.subject || q.level || "CA",
+          correct: q.correctAnswer ?? q.correct,
+        })));
+        setApiState("Backend questions loaded");
+      })
+      .catch((error) => {
+        if (!alive) return;
+        setApiState(`Demo questions shown: ${error.message}`);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (submitted) return;
@@ -1100,14 +1277,14 @@ function MockTestPage() {
   }, [submitted]);
 
   const formatTime = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-  const progress = ((currentQ + 1) / MOCK_QUESTIONS.length) * 100;
-  const question = MOCK_QUESTIONS[currentQ];
+  const progress = ((currentQ + 1) / questions.length) * 100;
+  const question = questions[currentQ];
   const isAnswered = selected[currentQ] !== undefined;
   const isCorrect = selected[currentQ] === question.correct;
 
   const handleSubmit = () => setSubmitted(true);
 
-  const score = submitted ? Object.entries(selected).filter(([qi, ans]) => MOCK_QUESTIONS[parseInt(qi)]?.correct === ans).length : 0;
+  const score = submitted ? Object.entries(selected).filter(([qi, ans]) => questions[parseInt(qi)]?.correct === ans).length : 0;
 
   if (submitted) {
     return (
@@ -1115,14 +1292,14 @@ function MockTestPage() {
         <Card className="p-8 text-center">
           <div className="text-6xl mb-4">🎉</div>
           <h2 className="text-2xl font-black text-slate-900 mb-2">Test Completed!</h2>
-          <div className="text-5xl font-black text-blue-600 my-6">{Math.round((score / MOCK_QUESTIONS.length) * 100)}%</div>
+          <div className="text-5xl font-black text-blue-600 my-6">{Math.round((score / questions.length) * 100)}%</div>
           <div className="grid grid-cols-3 gap-4 mb-8">
             <div className="bg-green-50 rounded-xl p-4">
               <div className="text-2xl font-black text-green-600">{score}</div>
               <div className="text-sm text-green-700">Correct</div>
             </div>
             <div className="bg-red-50 rounded-xl p-4">
-              <div className="text-2xl font-black text-red-600">{MOCK_QUESTIONS.length - score}</div>
+              <div className="text-2xl font-black text-red-600">{questions.length - score}</div>
               <div className="text-sm text-red-700">Incorrect</div>
             </div>
             <div className="bg-blue-50 rounded-xl p-4">
@@ -1144,7 +1321,8 @@ function MockTestPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-black text-slate-900">Mock Test</h1>
-          <p className="text-sm text-slate-500">CA Final • Financial Accounting • 3 Questions</p>
+          <p className="text-sm text-slate-500">CA Final • Backend Question Bank • {questions.length} Questions</p>
+          <Badge variant={apiState.startsWith("Backend") ? "success" : "warning"} className="mt-2">{apiState}</Badge>
         </div>
         <div className={cn(
           "flex items-center gap-2 px-4 py-2 rounded-xl font-mono font-bold text-lg",
@@ -1157,7 +1335,7 @@ function MockTestPage() {
       {/* Progress */}
       <div>
         <div className="flex justify-between text-xs text-slate-500 mb-1.5">
-          <span>Question {currentQ + 1} of {MOCK_QUESTIONS.length}</span>
+          <span>Question {currentQ + 1} of {questions.length}</span>
           <span>{Math.round(progress)}% Complete</span>
         </div>
         <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -1167,7 +1345,7 @@ function MockTestPage() {
 
       {/* Question Navigator */}
       <div className="flex gap-2">
-        {MOCK_QUESTIONS.map((_, i) => (
+        {questions.map((_, i) => (
           <button
             key={i}
             onClick={() => { setCurrentQ(i); setShowExplanation(false); }}
@@ -1247,7 +1425,7 @@ function MockTestPage() {
               {showExplanation ? "Hide" : "Explain"}
             </Button>
           )}
-          {currentQ < MOCK_QUESTIONS.length - 1 ? (
+          {currentQ < questions.length - 1 ? (
             <Button variant="primary" onClick={() => { setCurrentQ(c => c + 1); setShowExplanation(false); }}>
               Next →
             </Button>
@@ -1467,6 +1645,89 @@ function AnalyticsPage() {
 
 // ==================== PLACEHOLDER PAGES ====================
 
+function MaterialsPage() {
+  const [materials, setMaterials] = useState(FALLBACK_MATERIALS);
+  const [level, setLevel] = useState("Final");
+  const [apiState, setApiState] = useState("Loading backend materials...");
+
+  useEffect(() => {
+    let alive = true;
+    ensureDemoSession()
+      .then((token) => apiRequest(`/materials?level=${encodeURIComponent(level)}`, { token }))
+      .then((payload) => {
+        if (!alive) return;
+        setMaterials(payload.materials?.length ? payload.materials.slice(0, 12) : FALLBACK_MATERIALS);
+        setApiState("Backend materials loaded");
+      })
+      .catch((error) => {
+        if (!alive) return;
+        setMaterials(FALLBACK_MATERIALS);
+        setApiState(`Demo materials shown: ${error.message}`);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [level]);
+
+  return (
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900">Study Material</h1>
+          <p className="text-slate-500">Official ICAI material from the backend materials service.</p>
+          <Badge variant={apiState.startsWith("Backend") ? "success" : "warning"} className="mt-2">{apiState}</Badge>
+        </div>
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1">
+          {["Foundation", "Intermediate", "Final"].map((item) => (
+            <button
+              key={item}
+              onClick={() => setLevel(item)}
+              className={cn(
+                "px-3 py-2 text-sm font-semibold rounded-lg transition-colors",
+                level === item ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"
+              )}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        {materials.map((item) => (
+          <Card key={item.id || item.sourceUrl || item.title} hover className="p-5">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-black"
+                style={{ backgroundColor: item.subject?.color || "#6366f1" }}
+              >
+                {(item.subject?.name || item.level || "CA").slice(0, 1)}
+              </div>
+              <Badge variant="default">{item.level || level}</Badge>
+            </div>
+            <h3 className="font-bold text-slate-900 line-clamp-2">{item.title}</h3>
+            <p className="text-sm text-slate-500 mt-2 line-clamp-3">{item.description || "Study resource from the backend."}</p>
+            <div className="flex items-center justify-between mt-5 text-xs text-slate-400">
+              <span>{item.subject?.name || "All Subjects"}</span>
+              <span>{item.type || "Notes"}</span>
+            </div>
+            {item.viewUrl && (
+              <a
+                href={item.viewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+              >
+                Open Material
+              </a>
+            )}
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PlaceholderPage({ title, icon, description }) {
   return (
     <div className="p-8 flex items-center justify-center min-h-full">
@@ -1496,7 +1757,7 @@ export default function CAMentor() {
 
     const dashboardContent = {
       dashboard: <DashboardPage />,
-      materials: <PlaceholderPage icon="📚" title="Study Material" description="Access comprehensive study materials for all CA subjects across Foundation, Intermediate, and Final levels." />,
+      materials: <MaterialsPage />,
       tests: <MockTestPage />,
       tutor: <AITutorPage />,
       analytics: <AnalyticsPage />,

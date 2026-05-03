@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "camentor-frontend/**",
     "next-env.d.ts",
   ]),
 ]);

@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# nested duplicate app/build artifacts
+/camentor-frontend/
+
 # production
 /build
 

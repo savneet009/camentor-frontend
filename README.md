@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# CA Mentor Frontend
+
+Next.js frontend for CA Mentor, prepared for deployment on Vercel.
 
 ## Getting Started
 
-First, run the development server:
+Install dependencies and start the local app:
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Environment Variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy `.env.example` to `.env.local` for local development:
 
-## Learn More
+```bash
+cp .env.example .env.local
+```
 
-To learn more about Next.js, take a look at the following resources:
+Variables:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `NEXT_PUBLIC_APP_URL=http://localhost:3000`
+- `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+For production on Vercel, set:
 
-## Deploy on Vercel
+- `NEXT_PUBLIC_APP_URL=https://your-frontend.vercel.app`
+- `NEXT_PUBLIC_API_BASE_URL=https://your-backend.onrender.com`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The app normalizes the backend URL automatically, so `NEXT_PUBLIC_API_BASE_URL` works whether you include `/api` or not.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Vercel Deployment
+
+Recommended Vercel settings:
+
+- Root directory: `frontend`
+- Framework preset: `Next.js`
+- Install command: `npm ci`
+- Build command: `npm run build`
+
+Before deploying, run:
+
+```bash
+npm run lint
+npm run build
+```
+
+After deployment, add the final Vercel URL to the backend `ALLOWED_ORIGINS` setting on Render.
