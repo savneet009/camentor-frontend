@@ -351,7 +351,7 @@ function HeroSection({ onNavigate }) {
       </div>
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 text-center">
-        <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white mb-6 leading-tight">
+        {/* <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white mb-6 leading-tight">
           <span className="block mb-3 text-6xl sm:text-7xl md:text-8xl lg:text-9xl bg-gradient-to-r from-blue-300 via-cyan-300 to-violet-300 text-transparent bg-clip-text">
             CA Mentor
           </span>
@@ -359,8 +359,23 @@ function HeroSection({ onNavigate }) {
           <span className="block bg-gradient-to-r from-blue-400 via-cyan-400 to-violet-400 text-transparent bg-clip-text">
             Expensive Coaching
           </span>
-        </h1>
+        </h1> */}
+        <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white mb-6 leading-tight">
 
+  {/* BIG BRAND TITLE */}
+  <span className="block mb-4 text-7xl sm:text-8xl md:text-9xl lg:text-[10rem] bg-gradient-to-r from-blue-300 via-cyan-300 to-violet-300 text-transparent bg-clip-text">
+    CA Mentor
+  </span>
+
+  {/* MAIN HEADLINE */}
+  <span className="block">
+    Crack CA Without
+  </span>
+
+  <span className="block bg-gradient-to-r from-blue-400 via-cyan-400 to-violet-400 text-transparent bg-clip-text">
+    Expensive Coaching
+  </span>
+</h1>
         <p className="text-lg sm:text-xl text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
           AI-powered structured learning for Foundation, Inter & Final. Get personalized tutoring, smart mock tests, and performance analytics — at a fraction of coaching costs.
         </p>
