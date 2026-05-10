@@ -3,12 +3,6 @@ import { useState, useEffect, useRef } from "react";
 
 const CONFIGURED_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 const LOCAL_API_BASE_URL = "http://localhost:8000";
-const DEMO_USER = {
-  name: "Rahul Sharma",
-  email: "demo@camentor.local",
-  password: "DemoPass123!",
-  level: "Final",
-};
 
 const nowTime = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -36,6 +30,12 @@ const setStoredToken = (token) => {
   }
 };
 
+const clearStoredToken = () => {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem("caMentorToken");
+  }
+};
+
 async function apiRequest(path, options = {}) {
   const headers = {
     "Content-Type": "application/json",
@@ -55,29 +55,6 @@ async function apiRequest(path, options = {}) {
     throw new Error(data.message || `Request failed with ${response.status}`);
   }
   return data;
-}
-
-async function ensureDemoSession() {
-  const existing = getStoredToken();
-  if (existing) return existing;
-
-  try {
-    const created = await apiRequest("/auth/register", {
-      method: "POST",
-      body: JSON.stringify(DEMO_USER),
-      token: "",
-    });
-    setStoredToken(created.accessToken);
-    return created.accessToken;
-  } catch {
-    const loggedIn = await apiRequest("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email: DEMO_USER.email, password: DEMO_USER.password }),
-      token: "",
-    });
-    setStoredToken(loggedIn.accessToken);
-    return loggedIn.accessToken;
-  }
 }
 
 // ==================== MOCK DATA ====================
@@ -226,7 +203,7 @@ function Card({ children, className, hover = false }) {
   );
 }
 
-function Button({ children, variant = "primary", size = "md", onClick, className, disabled }) {
+function Button({ children, variant = "primary", size = "md", onClick, className, disabled, type = "button" }) {
   const variants = {
     primary: "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200",
     secondary: "bg-slate-100 hover:bg-slate-200 text-slate-700",
@@ -242,6 +219,7 @@ function Button({ children, variant = "primary", size = "md", onClick, className
   };
   return (
     <button
+      type={type}
       onClick={onClick}
       disabled={disabled}
       className={cn(
@@ -295,8 +273,8 @@ function Navbar({ onNavigate, currentPage }) {
             ))}
           </div>
           <div className="hidden md:flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => onNavigate("dashboard")}>Sign In</Button>
-            <Button variant="gradient" size="sm" onClick={() => onNavigate("dashboard")}>Get Started Free</Button>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("login")}>Sign In</Button>
+            <Button variant="gradient" size="sm" onClick={() => onNavigate("register")}>Get Started Free</Button>
           </div>
           <button className="md:hidden p-2" onClick={() => setMobileOpen(!mobileOpen)}>
             <span className="text-xl">{mobileOpen ? "✕" : "☰"}</span>
@@ -307,7 +285,8 @@ function Navbar({ onNavigate, currentPage }) {
             {["Features", "Courses", "Pricing", "Testimonials"].map(item => (
               <a key={item} href="#" className="block text-sm font-medium text-slate-600 py-1">{item}</a>
             ))}
-            <Button variant="gradient" size="sm" className="w-full" onClick={() => onNavigate("dashboard")}>Get Started Free</Button>
+            <Button variant="ghost" size="sm" className="w-full" onClick={() => onNavigate("login")}>Sign In</Button>
+            <Button variant="gradient" size="sm" className="w-full" onClick={() => onNavigate("register")}>Get Started Free</Button>
           </div>
         )}
       </div>
@@ -381,7 +360,7 @@ function HeroSection({ onNavigate }) {
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16">
-          <Button variant="gradient" size="xl" onClick={() => onNavigate("dashboard")} className="w-full sm:w-auto">
+          <Button variant="gradient" size="xl" onClick={() => onNavigate("register")} className="w-full sm:w-auto">
             🚀 Get Started Free
           </Button>
           <Button variant="outline" size="xl" onClick={() => onNavigate("tutor")} className="border-white/20 text-white hover:bg-white/10 w-full sm:w-auto">
@@ -628,7 +607,7 @@ function CourseLevelsSection({ onNavigate }) {
                 <Button
                   variant={level.featured ? "gradient" : "outline"}
                   className="w-full"
-                  onClick={() => onNavigate("dashboard")}
+                  onClick={() => onNavigate("register")}
                 >
                   Start {level.name} →
                 </Button>
@@ -762,7 +741,7 @@ function PricingSection({ onNavigate }) {
               <Button
                 variant={plan.featured ? "secondary" : "gradient"}
                 className={cn("w-full", plan.featured && "bg-white text-blue-600 hover:bg-blue-50")}
-                onClick={() => onNavigate("dashboard")}
+                onClick={() => onNavigate("register")}
               >
                 {plan.cta}
               </Button>
@@ -835,9 +814,147 @@ function LandingPage({ onNavigate }) {
   );
 }
 
+function AuthPage({ mode = "login", onNavigate, onAuth }) {
+  const isRegister = mode === "register";
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+    level: "Final",
+  });
+  const [status, setStatus] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const updateField = (field) => (event) => {
+    setForm((current) => ({ ...current, [field]: event.target.value }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setStatus("");
+
+    try {
+      const payload = await apiRequest(isRegister ? "/auth/register" : "/auth/login", {
+        method: "POST",
+        token: "",
+        body: JSON.stringify(
+          isRegister
+            ? form
+            : { email: form.email, password: form.password }
+        ),
+      });
+      setStoredToken(payload.accessToken);
+      onAuth(payload.user, payload.accessToken);
+      onNavigate("dashboard");
+    } catch (error) {
+      setStatus(error.message.includes("NEXT_PUBLIC_API_BASE_URL")
+        ? "Backend URL is missing. Add NEXT_PUBLIC_API_BASE_URL in Vercel."
+        : error.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md">
+        <button
+          type="button"
+          onClick={() => onNavigate("landing")}
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-white"
+        >
+          ← Back to CA Mentor
+        </button>
+        <Card className="p-6 sm:p-8 border-slate-800 bg-white">
+          <div className="mb-6">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white font-bold text-sm mb-4">CA</div>
+            <h1 className="text-2xl font-black text-slate-900">
+              {isRegister ? "Create your account" : "Sign in to CA Mentor"}
+            </h1>
+            <p className="text-sm text-slate-500 mt-2">
+              {isRegister ? "Use real backend auth instead of demo data." : "Continue to your live dashboard."}
+            </p>
+          </div>
+
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            {isRegister && (
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">Name</label>
+                <input
+                  value={form.name}
+                  onChange={updateField("name")}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Rahul Sharma"
+                  required
+                />
+              </div>
+            )}
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1">Email</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={updateField("email")}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1">Password</label>
+              <input
+                type="password"
+                value={form.password}
+                onChange={updateField("password")}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Minimum 6 characters"
+                required
+              />
+            </div>
+            {isRegister && (
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">Level</label>
+                <select
+                  value={form.level}
+                  onChange={updateField("level")}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option>Foundation</option>
+                  <option>Intermediate</option>
+                  <option>Final</option>
+                </select>
+              </div>
+            )}
+            {status && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                {status}
+              </div>
+            )}
+            <Button type="submit" variant="gradient" className="w-full" disabled={submitting}>
+              {submitting ? "Connecting..." : isRegister ? "Create Account" : "Sign In"}
+            </Button>
+          </form>
+
+          <div className="mt-5 text-center text-sm text-slate-500">
+            {isRegister ? "Already have an account?" : "New to CA Mentor?"}{" "}
+            <button
+              type="button"
+              onClick={() => onNavigate(isRegister ? "login" : "register")}
+              className="font-semibold text-blue-600 hover:text-blue-700"
+            >
+              {isRegister ? "Sign in" : "Create account"}
+            </button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 // ==================== DASHBOARD LAYOUT ====================
 
-function DashboardLayout({ children, currentPage, onNavigate }) {
+function DashboardLayout({ children, currentPage, onNavigate, user, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
@@ -902,7 +1019,15 @@ function DashboardLayout({ children, currentPage, onNavigate }) {
             <div className="relative hidden sm:block">
               <input className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-sm w-48 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Search topics..." />
             </div>
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold">R</div>
+            <div className="hidden sm:block text-right">
+              <div className="text-sm font-bold text-slate-900">{user?.name || "Student"}</div>
+              <button type="button" onClick={onLogout} className="text-xs font-semibold text-slate-500 hover:text-red-600">
+                Sign out
+              </button>
+            </div>
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold">
+              {(user?.name || "S").trim().charAt(0).toUpperCase()}
+            </div>
           </div>
         </header>
 
@@ -916,7 +1041,7 @@ function DashboardLayout({ children, currentPage, onNavigate }) {
 
 // ==================== DASHBOARD PAGE ====================
 
-function DashboardPage() {
+function DashboardPage({ user }) {
   const [dashboard, setDashboard] = useState(null);
   const [apiState, setApiState] = useState("Connecting to backend...");
 
@@ -930,7 +1055,7 @@ function DashboardPage() {
       })
       .catch((error) => {
         if (!alive) return;
-        setApiState(`Demo data shown: ${error.message}`);
+        setApiState(`Backend unavailable: ${error.message}`);
       });
     return () => {
       alive = false;
@@ -938,7 +1063,7 @@ function DashboardPage() {
   }, []);
 
   const backendStats = dashboard?.stats;
-  const backendUser = dashboard?.user;
+  const backendUser = user || dashboard?.user;
   const trendData = dashboard?.progress?.length
     ? dashboard.progress.map((item) => ({ month: item.day, score: item.score }))
     : PERFORMANCE_DATA;
@@ -1086,7 +1211,7 @@ function DashboardPage() {
 
 // ==================== AI TUTOR PAGE ====================
 
-function AITutorPage() {
+function AITutorPage({ token }) {
   const [messages, setMessages] = useState(MOCK_MESSAGES);
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
@@ -1108,7 +1233,6 @@ function AITutorPage() {
     setApiState("Asking backend...");
 
     try {
-      const token = await ensureDemoSession();
       const payload = await apiRequest("/tutor/chat", {
         method: "POST",
         body: JSON.stringify({ message: question }),
@@ -1125,7 +1249,7 @@ function AITutorPage() {
       setApiState("Backend connected");
     } catch (error) {
       setTyping(false);
-      setApiState(`Backend fallback: ${error.message}`);
+      setApiState(`Backend unavailable: ${error.message}`);
       const botMsg = {
         id: Date.now() + 1,
         role: "assistant",
@@ -1254,7 +1378,7 @@ function AITutorPage() {
 
 // ==================== MOCK TEST PAGE ====================
 
-function MockTestPage() {
+function MockTestPage({ token }) {
   const [questions, setQuestions] = useState(MOCK_QUESTIONS);
   const [apiState, setApiState] = useState("Loading backend questions...");
   const [currentQ, setCurrentQ] = useState(0);
@@ -1265,8 +1389,7 @@ function MockTestPage() {
 
   useEffect(() => {
     let alive = true;
-    ensureDemoSession()
-      .then((token) => apiRequest("/tests/questions/random?n=5&level=Final", { token }))
+    apiRequest("/tests/questions/random?n=5&level=Final", { token })
       .then((payload) => {
         if (!alive || !payload.questions?.length) return;
         setQuestions(payload.questions.map((q) => ({
@@ -1278,7 +1401,7 @@ function MockTestPage() {
       })
       .catch((error) => {
         if (!alive) return;
-        setApiState(`Demo questions shown: ${error.message}`);
+        setApiState(`Backend unavailable: ${error.message}`);
       });
     return () => {
       alive = false;
@@ -1660,15 +1783,14 @@ function AnalyticsPage() {
 
 // ==================== PLACEHOLDER PAGES ====================
 
-function MaterialsPage() {
+function MaterialsPage({ token }) {
   const [materials, setMaterials] = useState(FALLBACK_MATERIALS);
   const [level, setLevel] = useState("Final");
   const [apiState, setApiState] = useState("Loading backend materials...");
 
   useEffect(() => {
     let alive = true;
-    ensureDemoSession()
-      .then((token) => apiRequest(`/materials?level=${encodeURIComponent(level)}`, { token }))
+    apiRequest(`/materials?level=${encodeURIComponent(level)}`, { token })
       .then((payload) => {
         if (!alive) return;
         setMaterials(payload.materials?.length ? payload.materials.slice(0, 12) : FALLBACK_MATERIALS);
@@ -1677,7 +1799,7 @@ function MaterialsPage() {
       .catch((error) => {
         if (!alive) return;
         setMaterials(FALLBACK_MATERIALS);
-        setApiState(`Demo materials shown: ${error.message}`);
+        setApiState(`Backend unavailable: ${error.message}`);
       });
     return () => {
       alive = false;
@@ -1764,24 +1886,75 @@ function PlaceholderPage({ title, icon, description }) {
 
 export default function CAMentor() {
   const [currentPage, setCurrentPage] = useState("landing");
+  const [token, setToken] = useState("");
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
-  const isDashboardPage = ["dashboard", "materials", "tests", "tutor", "analytics", "planner", "profile"].includes(currentPage);
+  useEffect(() => {
+    const storedToken = getStoredToken();
+    if (!storedToken) {
+      setAuthChecked(true);
+      return;
+    }
+
+    setToken(storedToken);
+    apiRequest("/auth/me", { token: storedToken })
+      .then((payload) => {
+        setUser(payload.user || null);
+      })
+      .catch(() => {
+        clearStoredToken();
+        setToken("");
+        setUser(null);
+      })
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  const handleAuth = (nextUser, nextToken) => {
+    setUser(nextUser || null);
+    setToken(nextToken || "");
+  };
+
+  const handleLogout = () => {
+    clearStoredToken();
+    setToken("");
+    setUser(null);
+    setCurrentPage("landing");
+  };
+
+  const protectedPages = ["dashboard", "materials", "tests", "tutor", "analytics", "planner", "profile"];
+  const isDashboardPage = protectedPages.includes(currentPage);
 
   const renderPage = () => {
     if (currentPage === "landing") return <LandingPage onNavigate={setCurrentPage} />;
+    if (currentPage === "login" || currentPage === "register") {
+      return <AuthPage mode={currentPage} onNavigate={setCurrentPage} onAuth={handleAuth} />;
+    }
+
+    if (!authChecked) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm font-semibold text-slate-500">
+          Checking session...
+        </div>
+      );
+    }
+
+    if (isDashboardPage && !token) {
+      return <AuthPage mode="login" onNavigate={setCurrentPage} onAuth={handleAuth} />;
+    }
 
     const dashboardContent = {
-      dashboard: <DashboardPage />,
-      materials: <MaterialsPage />,
-      tests: <MockTestPage />,
-      tutor: <AITutorPage />,
+      dashboard: <DashboardPage user={user} />,
+      materials: <MaterialsPage token={token} />,
+      tests: <MockTestPage token={token} />,
+      tutor: <AITutorPage token={token} />,
       analytics: <AnalyticsPage />,
       planner: <PlaceholderPage icon="📅" title="AI Study Planner" description="Your personalized study schedule powered by AI. Optimized for your exam date and weak areas." />,
       profile: <PlaceholderPage icon="👤" title="Profile Settings" description="Manage your account, preferences, exam dates, and notification settings." />,
     };
 
     return (
-      <DashboardLayout currentPage={currentPage} onNavigate={setCurrentPage}>
+      <DashboardLayout currentPage={currentPage} onNavigate={setCurrentPage} user={user} onLogout={handleLogout}>
         {dashboardContent[currentPage] || <DashboardPage />}
       </DashboardLayout>
     );
